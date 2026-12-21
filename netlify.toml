@@ -1,4 +1,8 @@
-[[redirects]]
-  from = "/*"
-  to = "/bincode-generat0r.html"
-  status = 200
+{
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/bincode-generat0r.html"
+    }
+  ]
+}
