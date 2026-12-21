@@ -1,0 +1,4 @@
+[[redirects]]
+  from = "/*"
+  to = "/bincode-generator.html"
+  status = 200
