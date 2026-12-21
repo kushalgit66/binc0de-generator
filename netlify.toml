@@ -1,8 +1,0 @@
-{
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/bincode-generat0r.html"
-    }
-  ]
-}
