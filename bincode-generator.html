@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BinCode Generator</title>
+<meta name="claude:search" content="Warehouse label tool laid out like a light QR code spreadsheet with an orange BARCODE header and unlimited columns. Type in a cell and press Enter: a bin code like A-01-B-2 becomes a Code 128 barcode, any other text becomes a QR code. Select QR picks codes to download as PNG labels.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#c9ced6;--text:#1f2933;--mute:#6b7785;--acc:#e69138;--accT:#2b1700;--danger:#c62828;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:clamp(15px,.35vw + 13.5px,20px)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{width:100%;max-width:2400px;margin:0 auto;padding:clamp(12px,2vw,32px)}
+header{margin-bottom:12px}
+header h1{font-size:clamp(20px,1.6vw + 12px,32px);margin:0;line-height:1.1}
+header small{color:var(--mute);display:block;font-size:.8em}
+.btn{font:inherit;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:8px;cursor:pointer;padding:.6em 1em;min-height:44px;font-weight:600}
+.btn.on{background:var(--acc);color:var(--accT);border-color:var(--acc);font-weight:700}
+.btn.dng{color:var(--danger);border-color:var(--danger)}
+.btn:disabled{opacity:.45;cursor:default}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tip{color:var(--mute);font-size:.85em;margin:0 0 12px}
+.hint{display:none;margin:-4px 0 12px;color:#a35f00;font-weight:600;font-size:.9em}
+body.selecting .hint{display:block}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
+.sheet{display:flex;width:max-content;min-width:100%}
+.col{flex:0 0 min(88vw,380px);border-right:1px solid var(--line)}
+.hd,.row{display:grid;grid-template-columns:minmax(0,1fr) 170px}
+.hd div{background:var(--acc);color:var(--accT);font:700 .8em Georgia,"Times New Roman",serif;letter-spacing:.08em;text-align:center;padding:.55em;min-height:2.2em}
+.hd div+div{border-left:1px solid #c97a22}
+.row{height:120px}
+.row>div{border-top:1px solid var(--line)}
+.row>.cc{border-left:1px solid var(--line)}
+.tc{display:flex;min-width:0}
+.ci{width:100%;height:100%;border:2px solid transparent;background:transparent;text-align:center;font:inherit;font-size:.95em;font-weight:600;color:var(--text);padding:.4em;outline:0;border-radius:0;min-width:0}
+.ci:focus{border-color:#1a73e8;background:#fff}
+.ci::placeholder{color:#b3bac4;font-weight:400}
+.cc{position:relative;display:grid;place-items:center;padding:6px;color:var(--mute);font-size:.75em;text-align:center;overflow:hidden}
+.cc img{display:none;background:#fff}
+.row.has .cc img{display:block}
+.cc img.qr{width:104px;height:104px}
+.cc img.bar{width:auto;height:auto;max-width:100%}
+body.selecting .row.has .cc{cursor:pointer}
+body.selecting .row.has .cc::after{content:"";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid var(--acc);background:#fff;text-align:center;font:800 15px/20px system-ui,sans-serif;color:var(--accT)}
+.cc.sel{outline:4px solid var(--acc);outline-offset:-4px}
+.row.has .cc.sel::after{content:"✓";background:var(--acc)}
+#selbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:#fff;border-top:3px solid var(--acc);box-shadow:0 -4px 14px rgba(0,0,0,.12)}
+body.selecting #selbar{display:flex}
+body.selecting .wrap{padding-bottom:120px}
+#selbar span{flex:1;font-weight:700;min-width:96px}
+footer{text-align:center;color:var(--mute);font-size:13px;margin-top:18px;padding:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header><h1>BinCode Generator</h1><small>Warehouse barcode &amp; QR labels</small></header>
+ <div class="bar">
+  <button class="btn" id="selQr" aria-pressed="false">Select QR</button>
+  <button class="btn" id="addCol">+ Add column</button>
+  <button class="btn dng" id="clearAll">Clear all</button>
+ </div>
+ <p class="tip">Type in a cell and press Enter. A bin code like A-01-B-2 makes a barcode; any other text makes a QR code. Scroll up or down to move across the columns (hold Shift to scroll the page).</p>
+ <div class="hint" id="hint">Tap codes to select them, then press Download.</div>
+ <div class="scroll" id="scroll"><div class="sheet" id="sheet"></div></div>
+ <footer>Built by Kushal</footer>
+</div>
+<div id="selbar"><span id="selN">0 selected</span><button class="btn" id="selAll">All</button><button class="btn" id="selNone">None</button><button class="btn on" id="selDl" disabled>Download</button></div>
+<script>
+(function(){
+var KEY="bincode_sheet2",R=6,cells=[],rowEls=[],armed=0,sel={},selecting=false;
+var $=function(i){return document.getElementById(i)},sheet=$("sheet");
+function detect(v){return /^[A-Z]-\d{2}-[A-Z]-\d$/.test(v.trim())?"bar":"qr"}
+function has(c){return c.v&&c.v.trim()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(cells))}catch(e){}}
+function norm(a){return a.map(function(x){var v=typeof x==="string"?x:String(x&&x.v||"");return{v:v,t:v.trim()?detect(v):""}})}
+try{var a=JSON.parse(localStorage.getItem(KEY)||"null");if(Array.isArray(a))cells=norm(a)}catch(e){}
+while(cells.length<3*R||cells.length%R)cells.push({v:"",t:""});
+/* bin code check: text must follow letter - 2 digits - letter - 1 digit (like A-01-B-2) from its first character; returns the dashed text, or null if it is not bin-code-like */
+function binFmt(raw,trail){
+ var s=raw.toUpperCase().replace(/[^A-Z0-9]/g,""),T="LDDLD",i,c;
+ if(s.length<1||s.length>5)return null;
+ for(i=0;i<s.length;i++){c=s.charAt(i);if((T.charAt(i)==="L")!==(c>="A"&&c<="Z"))return null}
+ var p=s.length,parts=[s.slice(0,1),s.slice(1,3),s.slice(3,4),s.slice(4,5)].filter(Boolean),out=parts.join("-");
+ if(trail&&(p===1||p===3||p===4))out+="-";
+ return out;
+}
+function qrUrl(text,n){try{var d=document.createElement("div");new QRCode(d,{text:text,width:n,height:n,correctLevel:QRCode.CorrectLevel.M});return d.querySelector("canvas").toDataURL()}catch(e){return ""}}
+function barUrl(text){try{var c=document.createElement("canvas");JsBarcode(c,text,{format:"CODE128",displayValue:true,margin:8,width:2,height:70,fontSize:16,font:"Arial",fontOptions:"bold",background:"#fff"});return c.toDataURL()}catch(e){return ""}}
+function paint(i){
+ var el=rowEls[i],c=cells[i],im=el.querySelector("img"),sp=el.querySelector(".cc span");
+ var u=c.t&&has(c)?(c.t==="bar"?barUrl(c.v):qrUrl(c.v,256)):"";
+ if(u){im.className=c.t;im.src=u;el.classList.add("has")}
+ else{im.removeAttribute("src");el.classList.remove("has");sp.textContent=c.t&&has(c)?"Can’t make this code":""}
+ if(!u&&sel[i]){delete sel[i];el.querySelector(".cc").classList.remove("sel");updSel()}
+}
+function commit(i){
+ var inp=rowEls[i].querySelector("input"),v=inp.value;
+ if(rowEls[i]._auto&&/-$/.test(v)){v=v.replace(/-+$/,"");inp.value=v}
+ if(cells[i].v===v&&(cells[i].t||!v.trim()))return;
+ cells[i]={v:v,t:v.trim()?detect(v):""};save();paint(i);
+}
+function focusRow(i){var n=rowEls[i];if(n){n.querySelector("input").focus()}}
+function rowEl(i){
+ var row=document.createElement("div");row.className="row";row._auto=false;
+ var tc=document.createElement("div");tc.className="tc";
+ var inp=document.createElement("input");inp.type="text";inp.className="ci";inp.value=cells[i].v;inp.placeholder="Type, then Enter";
+ inp.setAttribute("autocomplete","off");inp.setAttribute("autocorrect","off");inp.setAttribute("spellcheck","false");inp.setAttribute("enterkeyhint","done");inp.setAttribute("aria-label","Cell "+(i+1));
+ inp.oninput=function(e){
+  var del=e&&e.inputType&&e.inputType.indexOf("delete")===0,f=binFmt(inp.value,!del);
+  if(f!==null){if(f!==inp.value)inp.value=f;row._auto=true}
+  else if(row._auto){inp.value=inp.value.replace(/-/g,"");row._auto=false}
+ };
+ inp.onkeydown=function(e){
+  if(e.key!=="Enter")return;
+  e.preventDefault();commit(i);
+  if(i+1>=cells.length)addCol();
+  focusRow(i+1);
+ };
+ inp.onblur=function(){commit(i)};
+ inp.onpaste=function(e){
+  var t=(e.clipboardData||window.clipboardData).getData("text");
+  var parts=t.split(/\r?\n|\t/).map(function(x){return x.trim()}).filter(Boolean);
+  if(parts.length<2)return;
+  e.preventDefault();
+  while(cells.length<i+parts.length)addCol();
+  parts.forEach(function(p,k){var f=binFmt(p,false);var v=f!==null&&/^[A-Z]-\d{2}-[A-Z]-\d$/.test(f)?f:p;cells[i+k]={v:v,t:detect(v)};rowEls[i+k].querySelector("input").value=v;paint(i+k)});save();
+ };
+ tc.appendChild(inp);
+ var cc=document.createElement("div");cc.className="cc";cc.appendChild(document.createElement("img"));cc.appendChild(document.createElement("span"));
+ cc.onclick=function(){if(selecting&&cells[i].t&&has(cells[i]))toggleSel(i)};
+ row.appendChild(tc);row.appendChild(cc);return row;
+}
+function colEl(b){
+ var col=document.createElement("div");col.className="col";
+ var hd=document.createElement("div");hd.className="hd";
+ hd.appendChild(document.createElement("div"));var h2=document.createElement("div");h2.textContent="BARCODE";hd.appendChild(h2);
+ col.appendChild(hd);
+ for(var i=b*R;i<b*R+R;i++){var r=rowEl(i);rowEls[i]=r;col.appendChild(r)}
+ return col;
+}
+function buildAll(){sheet.innerHTML="";rowEls=[];for(var b=0;b<cells.length/R;b++)sheet.appendChild(colEl(b));cells.forEach(function(c,i){paint(i)})}
+function addCol(){
+ var b=cells.length/R;for(var k=0;k<R;k++)cells.push({v:"",t:""});
+ sheet.appendChild(colEl(b));for(var i=b*R;i<b*R+R;i++)paint(i);save();
+ var sc=$("scroll");setTimeout(function(){sc.scrollLeft=sc.scrollWidth},0);
+}
+buildAll();
+$("addCol").onclick=addCol;
+$("clearAll").onclick=function(){
+ var b=$("clearAll");
+ if(!armed){armed=1;b.textContent="Tap again to clear all";setTimeout(function(){armed=0;b.textContent="Clear all"},3000);return}
+ armed=0;b.textContent="Clear all";cells=[];while(cells.length<3*R)cells.push({v:"",t:""});sel={};save();buildAll();updSel();
+};
+/* mouse wheel / trackpad: scrolling up or down moves the columns left or right (Shift + scroll moves the page up or down; at either end the page scrolls normally) */
+$("scroll").addEventListener("wheel",function(e){
+ var sc=$("scroll");if(e.ctrlKey)return;
+ var dx=e.deltaX,dy=e.deltaY,k=e.deltaMode===1?16:1;
+ if(e.shiftKey){window.scrollBy(0,(dy||dx)*k);e.preventDefault();return}
+ if(Math.abs(dy)<=Math.abs(dx))return;
+ var max=sc.scrollWidth-sc.clientWidth;if(max<=0)return;
+ if((dy>0&&sc.scrollLeft>=max-1)||(dy<0&&sc.scrollLeft<=0))return;
+ sc.scrollLeft=Math.max(0,Math.min(max,sc.scrollLeft+dy*k));e.preventDefault();
+},{passive:false});
+/* select and download */
+function selCount(){return Object.keys(sel).length}
+function updSel(){$("selN").textContent=selCount()+" selected";$("selDl").disabled=!selCount()}
+function setSel(on){
+ selecting=on;document.body.classList.toggle("selecting",on);$("selQr").classList.toggle("on",on);$("selQr").setAttribute("aria-pressed",on?"true":"false");
+ if(!on){sel={};rowEls.forEach(function(r){r.querySelector(".cc").classList.remove("sel")})}
+ updSel();
+}
+function toggleSel(i){if(sel[i])delete sel[i];else sel[i]=1;rowEls[i].querySelector(".cc").classList.toggle("sel",!!sel[i]);updSel()}
+function selAll(on){cells.forEach(function(c,i){var ok=on&&c.t&&has(c);if(ok)sel[i]=1;else delete sel[i];rowEls[i].querySelector(".cc").classList.toggle("sel",!!ok)});updSel()}
+$("selQr").onclick=function(){setSel(!selecting)};
+$("selAll").onclick=function(){selAll(true)};$("selNone").onclick=function(){selAll(false)};
+document.addEventListener("keydown",function(e){if(e.key==="Escape")setSel(false)});
+/* PNG label (100 x 35 mm, 300 dpi) */
+function fit(ctx,txt,maxW,start){var f=start;do{ctx.font="bold "+f+"px Arial,Helvetica,sans-serif";f-=2}while(ctx.measureText(txt).width>maxW&&f>10)}
+function make(text,type){
+ var W=1181,H=413,c=document.createElement("canvas");c.width=W;c.height=H;
+ var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#000";x.textBaseline="middle";
+ var pad=Math.round(H*.07);
+ if(type==="bar"){
+  var t=document.createElement("canvas");
+  JsBarcode(t,text,{format:"CODE128",displayValue:false,margin:0,width:4,height:200});
+  var bh=Math.round(H*.58);x.imageSmoothingEnabled=false;
+  x.drawImage(t,pad*1.5,pad,W-pad*3,bh);
+  x.textAlign="center";fit(x,text,W-pad*3,Math.round(H*.3));
+  x.fillText(text,W/2,pad+bh+(H-pad-bh)/2);
+ }else{
+  var d=document.createElement("div");
+  new QRCode(d,{text:text,width:512,height:512,correctLevel:QRCode.CorrectLevel.M});
+  var q=d.querySelector("canvas"),qs=H-pad*2;x.imageSmoothingEnabled=false;
+  x.drawImage(q,pad,pad,qs,qs);
+  var tx=pad*2+qs;x.textAlign="left";fit(x,text,W-tx-pad,Math.round(H*.3));
+  x.fillText(text,tx,H/2);
+ }
+ return c.toDataURL("image/png");
+}
+/* minimal ZIP writer (no compression) so many labels download as one file */
+function crc32(u){var t=crc32.t;if(!t){t=crc32.t=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}var r=0xFFFFFFFF;for(var i=0;i<u.length;i++)r=t[(r^u[i])&255]^(r>>>8);return(r^0xFFFFFFFF)>>>0}
+function zip(files){
+ var enc=new TextEncoder(),parts=[],cd=[],off=0,d=new Date(),dt=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1),dd=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+ files.forEach(function(f){
+  var nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+  var h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);
+  parts.push(h.buffer,nm,f.data);
+  var c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cd.push(c.buffer,nm);off+=30+nm.length+sz;
+ });
+ var cds=0;cd.forEach(function(x){cds+=x.byteLength});
+ var e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cds,true);e.setUint32(16,off,true);
+ return new Blob(parts.concat(cd,[e.buffer]),{type:"application/zip"});
+}
+function bytes(u){var s=atob(u.split(",")[1]),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
+function saveHref(h,n){var a=document.createElement("a");a.href=h;a.download=n;document.body.appendChild(a);a.click();a.remove()}
+$("selDl").onclick=function(){
+ var idx=Object.keys(sel).map(Number).sort(function(a,b){return a-b}),files=[],used={};
+ idx.forEach(function(i){
+  var c=cells[i],u;try{u=make(c.v,c.t)}catch(e){return}
+  var n=c.v.trim().replace(/[^\w.-]+/g,"_")+(c.t==="bar"?"_barcode":"_qr"),k=n,q=1;
+  while(used[k])k=n+"_"+(++q);used[k]=1;files.push({name:k+".png",url:u});
+ });
+ if(!files.length)return;
+ if(files.length===1){saveHref(files[0].url,files[0].name);return}
+ files.forEach(function(f){f.data=bytes(f.url)});
+ var url=URL.createObjectURL(zip(files));saveHref(url,"bincode-labels.zip");setTimeout(function(){URL.revokeObjectURL(url)},5000);
+};
+})();
+</script>
+</body>
+</html>
