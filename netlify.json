@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/bincode-generator.html"
+      "destination": "/index.html"
     }
   ]
 }
